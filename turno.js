@@ -7,7 +7,7 @@ let LIM=120, AVISO=90, cfg={}, P=[], act=null, vacio=null, cargando=false, avisa
 // [edad máxima en meses, FC mín, FC máx, FR mín, FR máx]. Referencia PALS despierto: validar con su protocolo
 const RANGOS=[[1,100,205,30,60],[12,100,180,30,53],[36,98,140,22,37],[72,80,120,20,28],[144,75,118,18,25],[216,60,100,12,20]];
 const es=s=>String(s??'').replace(/[<>&"]/g,''), hhmm=t=>new Date(t).toTimeString().slice(0,5);
-try{const d=JSON.parse(localStorage.getItem(KP)||'[]');if(Array.isArray(d))P=d.filter(p=>p&&p.id&&p.cod&&p.llegada&&Array.isArray(p.labs)&&p.f&&p.f.v);}catch(e){}
+try{const d=JSON.parse(localStorage.getItem(KP)||'[]');if(Array.isArray(d))P=d.filter(p=>p&&p.id&&p.cod&&p.llegada!==undefined&&Array.isArray(p.labs)&&p.f&&p.f.v);}catch(e){}
 try{cfg=JSON.parse(localStorage.getItem(KC))||{};}catch(e){}
 
 // ---------- Foto del formulario (por id, no por posición) ----------
@@ -63,13 +63,13 @@ function vitales(){const e=parseFloat(val('edad')),u=val('eu'),a=[],meses=u==='a
  return a;}
 
 // ---------- Pantalla del turno ----------
-const mins=p=>Math.floor(((p.salida||Date.now())-p.llegada)/60000), nombre=p=>p.cod+(p.hoja?' · hoja '+(+p.hoja):'');
+const mins=p=>p.llegada?Math.floor(((p.salida||Date.now())-p.llegada)/60000):0, nombre=p=>p.cod+(p.hoja?' · hoja '+(+p.hoja):'');
 const nomSint=p=>(p.f.sel||[]).map(s=>SINT.find(x=>x.id===s)?.n).filter(Boolean);
 function pon(s,h){if(previo[s]!==h)$(s).innerHTML=previo[s]=h;}
 const hms=s=>[s/3600,s/60%60,s%60].map(x=>String(Math.floor(x)).padStart(2,'0')).join(':');
 const reloj=(ini,m)=>`<span class="reloj" data-ini="${ini}" data-dur="${m}"><b></b><span class="barra"><span></span></span></span>`;
 function pintarT(){
- const al=[], rojo=new Set(), amb=new Set(), activos=P.filter(p=>!p.salida).sort((a,b)=>a.llegada-b.llegada);
+ const al=[], rojo=new Set(), amb=new Set(), activos=P.filter(p=>!p.salida).sort((a,b)=>(a.llegada||9e15)-(b.llegada||9e15));
  activos.forEach(p=>{const m=mins(p);
   if(m>=AVISO)(m>=LIM?rojo:amb).add(p.id);
   if(m>=AVISO)al.push([p.id+(m>=LIM?'L':'A'),`${nombre(p)}: ${m} min en emergencia${m>=LIM?' — SUPERÓ '+(LIM%60?LIM+' MIN':LIM/60+' HORAS'):''}`]);
@@ -78,7 +78,7 @@ function pintarT(){
  pon('#alarmas',al.map(a=>`<li>${es(a[1])}</li>`).join('')||'<li class="ok">Sin alarmas</li>');
  if(al.some(a=>!avisadas.has(a[0])))pitar(); al.forEach(a=>avisadas.add(a[0]));
  const base='Esmayanson emergencia pediátrica';document.title=al.length?((Math.floor(Date.now()/1000)%2?'⚠ ALARMA ':'')+`(${al.length}) `+base):base; // parpadea en la pestaña
- pon('#lista',activos.map(p=>{const ms=nomSint(p);return `<button type="button" class="tarjeta${rojo.has(p.id)?' alarma':amb.has(p.id)?' aviso':''}" data-pid="${p.id}" aria-pressed="${p.id===act}" title="${es(ms.join(', '))||'Sin motivo aún'}"><strong>${p.cod}${p.hoja?' · h'+(+p.hoja):''}</strong><span>${es(p.nom)||'Sin nombre'}</span>${reloj(p.llegada,LIM)}</button>`;}).join(''));
+ pon('#lista',activos.map(p=>{const ms=nomSint(p);return `<button type="button" class="tarjeta${rojo.has(p.id)?' alarma':amb.has(p.id)?' aviso':''}" data-pid="${p.id}" aria-pressed="${p.id===act}" title="${es(ms.join(', '))||'Sin motivo aún'}"><strong>${p.cod}${p.hoja?' · h'+(+p.hoja):''}</strong><span>${es(p.nom)||'Sin nombre'}</span>${p.llegada?reloj(p.llegada,LIM):'<span class="sinicio">Sin iniciar</span>'}</button>`;}).join(''));
  const p=P.find(x=>x.id===act&&!x.salida);$('#acciones').hidden=!p;
  pon('#labs',p?p.labs.map((l,i)=>`<li>${es(l.n)} ${l.visto?'✔':reloj(l.t,l.m||LAB)+`<button type="button" class="mini" data-v="${i}" title="Resultado revisado">✔</button>`}</li>`).join(''):'');
  tic();}
@@ -103,27 +103,32 @@ function lista(){if(!document.body.classList.contains('enlista'))return;
  const filas=P.filter(p=>!fi||(fi==='c')===!!p.salida).map(p=>({p,mot:nomSint(p).join(', ')})).filter(({p,mot})=>[p.cod,p.nom,mot].join(' ').toLowerCase().includes(q)).sort((a,b)=>!!a.p.salida-!!b.p.salida||a.p.llegada-b.p.llegada);
  pon('#filas',filas.map(({p,mot})=>{const pend=p.labs.filter(l=>!l.visto).map(l=>'Resultado: '+l.n).concat(p.va||[]), v=p.f.v;
   return `<tr><td><b>${p.cod}</b><br>${es(p.nom)||'Sin nombre'}${p.hoja?'<br>Hoja '+(+p.hoja):''}</td><td>${es(v.edad)||'—'} ${v.edad?es(v.eu):''}</td><td>${es(mot)||'—'}</td><td>${es(v.pediatra)||'—'}</td><td>${hora(p.llegada)}<br>${hora(p.salida)}</td><td class="tm" data-a="${p.llegada}" data-b="${p.salida||''}"></td><td>${p.salida?es(p.destino):`En emergencia<br><button type="button" data-ir="${p.id}">Abrir</button>`}</td><td>${pend.map(es).join('<br>')||'—'}</td></tr>`;}).join('')||'<tr><td colspan="8">No hay pacientes.</td></tr>');
- document.querySelectorAll('.tm').forEach(c=>{const s=Math.floor(((+c.dataset.b||Date.now())-c.dataset.a)/1000);c.textContent=hms(s);c.classList.toggle('tarde',s>=LIM*60);});
+ document.querySelectorAll('.tm').forEach(c=>{if(!+c.dataset.a){c.textContent='—';return;}const s=Math.floor(((+c.dataset.b||Date.now())-c.dataset.a)/1000);c.textContent=hms(s);c.classList.toggle('tarde',s>=LIM*60);});
  const cer=P.filter(p=>p.salida);
  $('#resumen').textContent=`En emergencia: ${P.length-cer.length} · Atendidos: ${cer.length} · Promedio de atendidos: ${cer.length?Math.round(cer.reduce((n,p)=>n+mins(p),0)/cer.length):0} min · Pasaron de ${LIM} min: ${P.filter(p=>mins(p)>=LIM).length}`;}
 function verLista(v){document.body.classList.toggle('enlista',v);if(v)guardar();previo['#filas']=null;pintarT();scrollTo(0,0);}
 
 // ---------- Pacientes ----------
-function cambio(){const p=P.find(x=>x.id===act&&!x.salida);
+const desdeHora=h=>{const d=new Date();d.setHours(...h.split(':').map(Number),0,0);if(d>Date.now())d.setDate(d.getDate()-1);return +d;};
+function iniciar(p,h){p.llegada=h?desdeHora(h):Date.now();$('#llegada').value=hhmm(p.llegada);} // el cronómetro empieza aquí
+function cambio(usuario){const p=P.find(x=>x.id===act&&!x.salida);
  if(p){p.hoja=val('hoja');p.va=vitales();const h=val('llegada');
-  if(h&&h!==hhmm(p.llegada)){const d=new Date(p.llegada);d.setHours(...h.split(':').map(Number),0,0);if(d>Date.now())d.setDate(d.getDate()-1);p.llegada=+d;}}
+  if(!p.llegada){if(usuario)iniciar(p,h);} // un paciente nuevo no cuenta tiempo hasta que se escribe o se toca algo
+  else if(h&&h!==hhmm(p.llegada))p.llegada=desdeHora(h);}
  guardarPronto();pintarT();}
 const enBlanco=p=>p.id===act?!sel.size&&!val('edad')&&!val('nom')&&!p.labs.length:!(p.f.sel||[]).length&&!p.f.v.edad&&!p.nom&&!p.labs.length;
-function abrir(id){guardar();const p=P.find(x=>x.id===id);if(!p)return;act=id;cargar(p.f);$('#nom').value=p.nom||'';pintarT();}
+function abrir(id){guardar();
+ const c=P.find(x=>x.id===act);if(c&&c.id!==id&&!c.salida&&!c.llegada&&enBlanco(c)){P=P.filter(x=>x!==c);volcar();} // un paciente nuevo sin tocar no se acumula
+ const p=P.find(x=>x.id===id);if(!p)return;act=id;cargar(p.f);$('#nom').value=p.nom||'';pintarT();}
 function nuevo(){const cur=P.find(x=>x.id===act&&!x.salida);
  if(cur&&enBlanco(cur)){$('#nom').focus();return;} // ya hay uno en blanco: no se acumulan vacíos
- guardar();const n=Date.now();act=String(n);cargar(vacio);$('#nom').value='';$('#llegada').value=hhmm(n);
+ guardar();const n=Date.now();act=String(n);cargar(vacio);$('#nom').value='';$('#llegada').value='';
  const mx=Math.max(0,...P.map(x=>+String(x.cod).replace(/\D/g,'')||0));
- P.push({id:act,cod:'P-'+String(mx+1).padStart(3,'0'),llegada:n,labs:[],f:foto()});cambio();scrollTo(0,0);}
+ P.push({id:act,cod:'P-'+String(mx+1).padStart(3,'0'),llegada:null,labs:[],f:foto()});cambio();scrollTo(0,0);}
 function bajar(n,t,tipo){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:tipo||'text/plain'}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 function csv(){const q=s=>'"'+String(s??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
  guardar();const f=[['Código','Nombre','Llegada','Salida','Minutos','Destino','Edad','Unidad','Peso','Unidad peso','Motivos','Pediatra']];
- P.forEach(p=>f.push([p.cod,p.nom,new Date(p.llegada).toLocaleString(),p.salida?new Date(p.salida).toLocaleString():'',mins(p),p.destino,p.f.v.edad,p.f.v.eu,p.f.v.vp,p.f.v.pu,nomSint(p).join('; '),p.f.v.pediatra]));
+ P.forEach(p=>f.push([p.cod,p.nom,p.llegada?new Date(p.llegada).toLocaleString():'',p.salida?new Date(p.salida).toLocaleString():'',mins(p),p.destino,p.f.v.edad,p.f.v.eu,p.f.v.vp,p.f.v.pu,nomSint(p).join('; '),p.f.v.pediatra]));
  bajar('pacientes.csv','﻿'+f.map(r=>r.map(q).join(',')).join('\n'),'text/csv');}
 
 function arrancar(){
@@ -146,17 +151,17 @@ function iniciarTurno(){
  $('#verlista').onclick=()=>verLista(true);$('#volver').onclick=()=>verLista(false);
  $('#bpac').oninput=$('#filtro').onchange=lista;
  $('#filas').onclick=e=>{const i=e.target.dataset.ir;if(i){verLista(false);abrir(i);}};
- $('#nom').oninput=()=>{const p=P.find(x=>x.id===act);if(p){p.nom=val('nom');guardarPronto();pintarT();}};
+ $('#nom').oninput=()=>{const p=P.find(x=>x.id===act);if(p){p.nom=val('nom');if(!p.llegada&&p.nom)iniciar(p,val('llegada'));guardarPronto();pintarT();}};
  // cualquier cambio en el formulario actualiza el paciente abierto
- ['input','change','click'].forEach(t=>document.querySelectorAll('main,#dasma').forEach(z=>z.addEventListener(t,()=>{if(!cargando)setTimeout(cambio);})));
+ ['input','change','click'].forEach(t=>document.querySelectorAll('main,#dasma').forEach(z=>z.addEventListener(t,()=>{if(!cargando)setTimeout(()=>cambio(true));})));
  $('#nuevo').onclick=nuevo;
  $('#turno').onclick=e=>{const bt=e.target.closest('button');if(!bt)return;const d=bt.dataset,p=P.find(x=>x.id===act&&!x.salida);
   if(d.pid)return abrir(d.pid);
   if(!p)return;
   if(d.v){p.labs[d.v].visto=Date.now();}
-  else if(d.lab){p.labs.push({n:d.lab,t:Date.now(),m:+val('tmin')>0?+val('tmin'):+d.m});$('#tmin').value='';}
+  else if(d.lab){if(!p.llegada)iniciar(p,val('llegada'));p.labs.push({n:d.lab,t:Date.now(),m:+val('tmin')>0?+val('tmin'):+d.m});$('#tmin').value='';}
   else if(d.d){if(!confirm('¿Cerrar a '+(p.nom||p.cod)+' como '+d.d+'? Dejará de contar tiempo y de dar alarmas.'))return;
-   guardar();p.salida=Date.now();p.destino=d.d;act=null;const s=P.filter(x=>!x.salida).sort((a,b)=>a.llegada-b.llegada)[0];if(s)abrir(s.id);else nuevo();}
+   guardar();p.salida=Date.now();p.destino=d.d;act=null;const s=P.filter(x=>!x.salida).sort((a,b)=>(a.llegada||9e15)-(b.llegada||9e15))[0];if(s)abrir(s.id);else nuevo();}
   else return;
   guardar();pintarT();};
  $('#csv').onclick=csv;
@@ -168,7 +173,7 @@ function iniciarTurno(){
  $('#resp').onclick=()=>{guardar();bajar('respaldo-pacientes-esmayanson.json',JSON.stringify({v:1,P,cfg}),'application/json');};
  $('#rest').onclick=()=>$('#rfile').click();
  $('#rfile').onchange=e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.P)||!d.P.every(p=>p&&p.id&&p.cod&&p.llegada&&Array.isArray(p.labs)&&p.f&&p.f.v))throw 0;
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.P)||!d.P.every(p=>p&&p.id&&p.cod&&p.llegada!==undefined&&Array.isArray(p.labs)&&p.f&&p.f.v))throw 0;
    if(!confirm('Esto reemplaza los '+P.length+' pacientes de este dispositivo por los '+d.P.length+' del respaldo. ¿Continuar?'))return;
    P=d.P;act=null;volcar();location.reload();}catch(x){alert('El archivo no es un respaldo de pacientes válido.');}};r.readAsText(fl);};
  $('#limpiar').onclick=()=>{const p=P.find(x=>x.id===act&&!x.salida);if(!p||!confirm('¿Borrar todo lo escrito en el formulario de '+(p.nom||p.cod)+'? El paciente sigue abierto con su cronómetro.'))return;

@@ -121,3 +121,10 @@ header{padding:8px 18px}h1{font-size:1.25rem}
 @media(prefers-reduced-motion:no-preference){#lista .tarjeta.alarma{animation:parp 1s steps(2,jump-none) infinite}}
 @keyframes parp{0%{background:#c62828}100%{background:#7d1212}}
 #alarmas li:not(.ok){background:#c6282822;border-left-width:6px}
+
+/* ---- pantalla de advertencia (sin login) ---- */
+#login{max-width:560px;text-align:center}#login .aviso{border:0;padding:0;font-size:1rem;line-height:1.5}
+#login .cuenta{height:5px;border-radius:3px;background:var(--line);overflow:hidden}#login .cuenta span{display:block;height:100%;width:100%;background:var(--amb2);transform-origin:left;animation:cuenta 3s linear forwards}
+@keyframes cuenta{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+[data-tab=cu]{display:none!important}
+.sinicio{font-size:.78rem;color:var(--mut)}
